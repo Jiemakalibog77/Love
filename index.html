@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>My Kalin Reiko</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        :root {
+            --bg-start: #f5eeff;
+            --bg-end: #e2d1f0;
+            --primary-purple: #b882eb;
+            --dark-purple: #8b4bbd;
+            --text-color: #5b4070;
+            --board-bg: rgba(255, 255, 255, 0.6);
+            --shadow: rgba(139, 75, 189, 0.3);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: var(--bg-start);
+            background-image: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-end) 100%);
+            padding-bottom: 250px; 
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        .bg-pattern {
+            position: fixed;
+            inset: 0;
+            background-color: var(--primary-purple); 
+            opacity: 0.15; 
+            -webkit-mask-image: url('https://i.imgur.com/H9Rfdbr.png');
+            mask-image: url('https://i.imgur.com/H9Rfdbr.png');
+            -webkit-mask-size: 150px;
+            mask-size: 150px;
+            -webkit-mask-repeat: repeat;
+            mask-repeat: repeat;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .header { text-align: center; margin-bottom: 20px; z-index: 1; }
+        .header h1 { font-family: 'Pacifico', cursive; font-size: 2.5rem; color: var(--dark-purple); text-shadow: 2px 2px 0 #fff; margin-bottom: 0; }
+        .header p { font-size: 1rem; color: #7a608f; margin-top: -10px; font-style: italic; text-align: center; }
+
+        .game-container { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 1000px; z-index: 1; }
+        @media (min-width: 768px) { .game-container { flex-direction: row; } }
+
+        .board-wrapper { flex: 3; background: #fff; padding: 10px; border-radius: 20px; box-shadow: 0 8px 20px var(--shadow); border: 4px solid #fff; }
+        .board { display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(5, 1fr); width: 100%; aspect-ratio: 4/3; background: var(--board-bg); position: relative; border-radius: 10px; overflow: hidden; }
+        
+        .board-slot { outline: 1px dashed rgba(184, 130, 235, 0.3); position: relative; touch-action: none; }
+
+        .overlay { position: absolute; inset: 0; background-image: url('https://i.imgur.com/kDHyYJz.jpeg'); background-size: 100% 100%; opacity: 0; transition: opacity 1s; z-index: 10; pointer-events: none; }
+        .board.completed .overlay { opacity: 1; }
+
+        .tray-wrapper { flex: 2; background: rgba(255, 255, 255, 0.8); padding: 15px; border-radius: 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-content: flex-start; min-height: 200px; backdrop-filter: blur(5px); }
+        .tray-slot { width: calc(20% - 8px); aspect-ratio: 10/9; background: rgba(255, 255, 255, 0.5); border-radius: 8px; position: relative; touch-action: none; }
+
+        /* PIECE STYLING */
+        .piece { width: 100%; height: 100%; background-image: url('https://i.imgur.com/kDHyYJz.jpeg'); cursor: grab; border-radius: 6px; box-shadow: inset 0 0 5px rgba(255,255,255,0.3), 3px 3px 6px rgba(0,0,0,0.2); touch-action: none; transition: transform 0.15s ease-out, box-shadow 0.15s ease-out; position: relative; z-index: 1; background-repeat: no-repeat; }
+        
+        .piece:hover:not(.snapped) { transform: translateY(-3px) scale(1.05); box-shadow: 0 8px 15px rgba(184, 130, 235, 0.4); z-index: 2; }
+        
+        .piece.dragging { 
+            position: fixed; 
+            z-index: 99999; 
+            pointer-events: none; 
+            box-shadow: 0 20px 40px rgba(0,0,0,0.25); 
+            animation: gentleWobble 0.3s ease-in-out infinite; 
+        }
+
+        @keyframes gentleWobble {
+            0% { transform: scale(1.1) rotate(0deg); }
+            25% { transform: scale(1.1) rotate(-2deg); }
+            50% { transform: scale(1.1) rotate(0deg); }
+            75% { transform: scale(1.1) rotate(2deg); }
+            100% { transform: scale(1.1) rotate(0deg); }
+        }
+
+        .sweat-drop {
+            position: fixed;
+            pointer-events: none;
+            z-index: 99998;
+            width: 8px;
+            height: 14px;
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.9) 100%);
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            transition: transform 0.6s cubic-bezier(0.55, 0.085, 0.68, 0.53), opacity 0.6s ease-in;
+            opacity: 1;
+        }
+
+        .piece.snapped { cursor: default; box-shadow: none; border: none; outline: none; border-radius: 0; transform: none; animation: snapSuccess 0.3s ease-out; }
+
+        @keyframes snapSuccess { 0% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        /* SCROLL-LIKE SPOTIFY PLAYER */
+        .spotify-container {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 95%;
+            max-width: 400px;
+            z-index: 1000;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .spotify-container.hidden { transform: translateX(-50%) translateY(160px); }
+
+        .spotify-tab {
+            width: 100px;
+            height: 32px;
+            background: var(--primary-purple);
+            margin: 0 auto;
+            border-radius: 12px 12px 0 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            color: white;
+            font-size: 13px;
+            font-weight: bold;
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.1);
+            transition: background 0.2s;
+        }
+        
+        .spotify-tab:hover { background: var(--dark-purple); }
+
+        .spotify-content {
+            background: var(--primary-purple); 
+            padding: 4px; 
+            border-radius: 0;
+            box-shadow: 0 -5px 20px var(--shadow);
+            height: 160px;
+            overflow: hidden;
+        }
+
+        #end-game-container { position: fixed; inset: 0; display: none; justify-content: center; align-items: center; z-index: 100; transition: all 0.5s; background: rgba(91, 64, 112, 0.4); backdrop-filter: blur(4px); }
+        #end-game-container.show { display: flex; }
+        #end-game-container.minimized-bg { background: transparent; backdrop-filter: blur(0); pointer-events: none; }
+
+        .envelope-wrapper { position: relative; width: 300px; height: 200px; background: #c58ae6; border-radius: 0 0 10px 10px; transition: all 0.8s cubic-bezier(0.68, -0.55, 0.27, 1.55); cursor: pointer; pointer-events: auto; }
+        .envelope-flap { position: absolute; top: 0; left: 0; width: 0; height: 0; border-left: 150px solid transparent; border-right: 150px solid transparent; border-top: 100px solid var(--primary-purple); border-radius: 10px 10px 0 0; transform-origin: top; transition: transform 0.6s; z-index: 3; }
+        .envelope-wrapper.open .envelope-flap { transform: rotateX(180deg); z-index: 0; }
+        .envelope-front { position: absolute; bottom: 0; width: 100%; height: 120px; background: #d4a5f0; border-radius: 0 0 10px 10px; z-index: 2; }
+        
+        .letter { 
+            position: absolute; bottom: 10px; left: 10px; width: 280px; height: 350px; 
+            background-color: white; 
+            background-image: linear-gradient(#f1f1f1 1px, transparent 1px);
+            background-size: 100% 1.5rem; line-height: 1.5rem;
+            padding: 20px; transition: transform 0.8s, opacity 0.4s; opacity: 0; z-index: 1; text-align: center; border-radius: 5px; box-shadow: 0 0 10px rgba(0,0,0,0.1); overflow-y: auto; 
+        }
+        .envelope-wrapper.open .letter { transform: translateY(-130px); opacity: 1; z-index: 5; }
+        .letter h2 { font-family: 'Pacifico'; color: var(--dark-purple); margin-bottom: 10px; line-height: 1.2; background: white; }
+        .letter p { font-size: 0.9rem; color: var(--text-color); margin-bottom: 15px; text-align: left; }
+        
+        .btn-group { display: flex; gap: 5px; justify-content: center; margin-top: 15px; background: white; padding-top: 5px;}
+        .close-letter-btn, .reset-btn { padding: 6px 12px; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; font-family: 'Quicksand'; transition: opacity 0.2s; }
+        .close-letter-btn { background: var(--primary-purple); color: #fff; }
+        .reset-btn { background: #eee; color: #666; }
+
+        .envelope-wrapper.minimized { transform: translate(-40vw, 40vh) scale(0) !important; opacity: 0; }
+        .envelope-icon-trigger { position: fixed; bottom: 180px; left: 25px; width: 60px; height: 60px; background: var(--primary-purple); border-radius: 50%; display: none; justify-content: center; align-items: center; color: white; cursor: pointer; box-shadow: 0 4px 15px var(--shadow); z-index: 200; animation: pulse 2s infinite; font-size: 24px; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+    </style>
+</head>
+<body>
+    
+    <audio id="drag-sound" loop>
+        <source src="https://actions.google.com/sounds/v1/cartoon/clank_and_wobble.ogg" type="audio/ogg">
+    </audio>
+
+    <div class="bg-pattern"></div>
+
+    <div class="header">
+        <h1>Momma ko</h1>
+        <p>My baby, would you solve this puzzle for me? mwueheh</p>
+    </div>
+
+    <div class="game-container">
+        <div class="board-wrapper">
+            <div id="board" class="board">
+                <div id="overlay" class="overlay"></div>
+            </div>
+        </div>
+        <div id="tray" class="tray-wrapper"></div>
+    </div>
+
+    <div id="end-game-container">
+        <div id="envelope" class="envelope-wrapper" onclick="toggleEnvelope(event)">
+            <div class="envelope-flap"></div>
+            <div class="envelope-front"></div>
+            <div class="letter">
+                <h2>My Dear Kalin Reiko</h2>
+                <p> Mahal ko.. YOU DID IT!! mwuehehe, yk naman your dorky baby is proud of you zhshd
+                    Yk mahal, sometimes i can't sleep, i cant sleep to the fact that i feel something like this
+                    not enough to express my love for you. Mahal ko, i appreciate you so much.. 
+                    more than you could ever known.
+                    <br><br>
+                    I'm sorry if, hanggang dito lang kinaya ko, i want to give you the world, and i know i will.
+                    youre my everything, youre my star when the night appears, youre the flavor to my fries, 
+                    youre the juicy part of my steak.. you see that I'm not
+                    complete without you.. i want you to know that when everything goes down
+                    Ill always wanna be the first person that will stay by your side, no matter what it gets.
+                    because i love you, sarah ko. 
+                    if ever my heart was shown in layers, you would be in the deepest part, of why my heart is still
+                    intact, strong.. and structured.
+                    <br><br>
+                    thank you for the gifts, gifts that i didn't expect.. gifts that are thoughtfull, its what i 
+                    always loved about you.. inspired by your courage to do everything.
+                    for every single day, my love for you always get stronger and stronger.   
+                    mahal, I'm willing to do everything, work everything, no matter what it takes, Ill do it. 
+                    not just for me, but for us.                                    
+                    <br><br>
+                    I'll always love you, my <i>Kalin Reiko</i>.
+                    <br><br>
+                    Love, Vgor.
+                </p>
+
+                <div class="btn-group">
+                    <button class="close-letter-btn" onclick="toggleEnvelope(event)">Close</button>
+                    <a href="https://i.imgur.com/kDHyYJz.jpeg" download="Our_Memory.jpg" style="text-decoration: none;">
+                        <button class="reset-btn" style="background: var(--primary-purple); color: white;">Save</button>
+                    </a>
+                    <button class="reset-btn" onclick="location.reload()">Reset</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="spotify-container hidden" id="spotify-player">
+        <div class="spotify-tab" onclick="toggleSpotify()">
+            <span id="spotify-arrow">▲</span> Music
+        </div>
+        <div class="spotify-content">
+            <iframe 
+    style="border-radius:12px" 
+    src="https://open.spotify.com/embed/playlist/40Pc4tmKdzCKPsE6npAVPr" 
+    width="100%" 
+    height="152" 
+    frameBorder="0" 
+    allowfullscreen="" 
+    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" 
+    loading="lazy">
+</iframe>
+
+        </div>
+    </div>
+
+    <div id="reopen-icon" class="envelope-icon-trigger" onclick="reopenFromIcon()">❤</div>
+
+    <script>
+        const cols = 6, rows = 5, totalPieces = 30;
+        const board = document.getElementById('board'), tray = document.getElementById('tray');
+        const endGameContainer = document.getElementById('end-game-container'), envelope = document.getElementById('envelope');
+        const dragSound = document.getElementById('drag-sound');
+
+        let sweatInterval;
+
+        function init() {
+            board.querySelectorAll('.board-slot').forEach(s => s.remove());
+            tray.innerHTML = '';
+            let pieces = [];
+            for (let i = 0; i < totalPieces; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'board-slot'; slot.dataset.expectedIndex = i;
+                board.appendChild(slot);
+                
+                const tSlot = document.createElement('div'); tSlot.className = 'tray-slot';
+                const p = document.createElement('div'); p.className = 'piece'; p.dataset.index = i;
+                
+                p.style.backgroundSize = '600% 500%';
+                p.style.backgroundPosition = `${(i % 6) * 20}% ${Math.floor(i / 6) * 25}%`;
+                
+                tSlot.appendChild(p); pieces.push(tSlot);
+            }
+            pieces.sort(() => Math.random() - 0.5).forEach(p => tray.appendChild(p));
+        }
+        init();
+
+        let activePiece = null, offsetX = 0, offsetY = 0, originalParent = null;
+
+        function spawnSweatFromSides(pieceLeft, pieceTop, pieceWidth, pieceHeight) {
+            const side = Math.random() < 0.5 ? 'left' : 'right';
+            const sweat = document.createElement('div');
+            sweat.className = 'sweat-drop';
+            const startY = pieceTop + (Math.random() * pieceHeight);
+            let startX, destX;
+            if (side === 'left') { startX = pieceLeft - 4; destX = -20 - (Math.random() * 20); }
+            else { startX = pieceLeft + pieceWidth - 4; destX = 20 + (Math.random() * 20); }
+            sweat.style.left = startX + 'px'; sweat.style.top = startY + 'px';
+            document.body.appendChild(sweat);
+            const destY = -10 + (Math.random() * -10);
+            void sweat.offsetWidth;
+            sweat.style.transform = `translate(${destX}px, ${destY + 120}px) scale(0.6)`;
+            sweat.style.opacity = '0';
+            setTimeout(() => sweat.remove(), 600);
+        }
+
+        document.addEventListener('pointerdown', (e) => {
+            if (!e.target.classList.contains('piece') || e.target.classList.contains('snapped')) return;
+            activePiece = e.target; originalParent = activePiece.parentElement;
+            
+            const rect = document.querySelector('.board-slot').getBoundingClientRect();
+            activePiece.style.width = rect.width + 'px'; 
+            activePiece.style.height = rect.height + 'px';
+            
+            const pRect = activePiece.getBoundingClientRect();
+            offsetX = e.clientX - pRect.left; offsetY = e.clientY - pRect.top;
+            
+            activePiece.classList.add('dragging'); document.body.appendChild(activePiece);
+            movePiece(e);
+
+            dragSound.currentTime = 0;
+            dragSound.play().catch(err => {});
+
+            sweatInterval = setInterval(() => {
+                const pRect = activePiece.getBoundingClientRect();
+                spawnSweatFromSides(pRect.left, pRect.top, pRect.width, pRect.height);
+            }, 250); 
+        });
+        
+        document.addEventListener('pointermove', (e) => { if (activePiece) movePiece(e); });
+        
+        document.addEventListener('pointerup', (e) => {
+            if (!activePiece) return;
+            dragSound.pause();
+            clearInterval(sweatInterval);
+
+            activePiece.style.display = 'none';
+            const target = document.elementFromPoint(e.clientX, e.clientY);
+            activePiece.style.display = 'block';
+
+            const slot = target ? (target.closest('.board-slot') || target.closest('.tray-slot')) : null;
+            activePiece.classList.remove('dragging');
+            
+            if (slot && slot.children.length === 0) {
+                slot.appendChild(activePiece);
+                if (slot.dataset.expectedIndex == activePiece.dataset.index) {
+                    activePiece.classList.add('snapped');
+                    if (document.querySelectorAll('.piece.snapped').length === totalPieces) {
+                        setTimeout(() => { 
+                            board.classList.add('completed'); 
+                            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#b882eb', '#d4a5f0', '#ffffff'] });
+                            setTimeout(showEnvelope, 1000); 
+                        }, 400);
+                    }
+                }
+            } else { originalParent.appendChild(activePiece); }
+            Object.assign(activePiece.style, { position: '', left: '', top: '', width: '100%', height: '100%' });
+            activePiece = null;
+        });
+        
+        function movePiece(e) { activePiece.style.left = (e.clientX - offsetX) + 'px'; activePiece.style.top = (e.clientY - offsetY) + 'px'; }
+        
+        function showEnvelope() { 
+            endGameContainer.classList.add('show'); 
+            endGameContainer.classList.remove('minimized-bg'); 
+            envelope.classList.remove('minimized'); 
+            document.getElementById('reopen-icon').style.display = 'none'; 
+        }
+        
+        function toggleEnvelope(e) {
+            e.stopPropagation();
+            if (e.target.classList.contains('close-letter-btn')) {
+                envelope.classList.remove('open');
+                setTimeout(() => { 
+                    envelope.classList.add('minimized'); 
+                    endGameContainer.classList.add('minimized-bg');
+                    setTimeout(() => document.getElementById('reopen-icon').style.display = 'flex', 600);
+                }, 600);
+            } else if (!e.target.closest('button') && !e.target.closest('a')) { envelope.classList.add('open'); }
+        }
+
+        function reopenFromIcon() {
+            document.getElementById('reopen-icon').style.display = 'none';
+            endGameContainer.classList.remove('minimized-bg');
+            envelope.classList.remove('minimized');
+            setTimeout(() => envelope.classList.add('open'), 800);
+        }
+
+        function toggleSpotify() {
+            const player = document.getElementById('spotify-player');
+            const arrow = document.getElementById('spotify-arrow');
+            player.classList.toggle('hidden');
+            
+            if (player.classList.contains('hidden')) {
+                arrow.innerText = '▲';
+            } else {
+                arrow.innerText = '▼';
+            }
+        }
+    </script>
+</body>
+</html>
